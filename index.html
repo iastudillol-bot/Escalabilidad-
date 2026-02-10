@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Escalabilidad - UNEMI</title>
+    <style>
+        :root {
+            --primary: #1a73e8;
+            --success: #1e8e3e;
+            --danger: #d93025;
+            --bg: #f8f9fa;
+        }
+
+        body { 
+            font-family: 'Segoe UI', Tahoma, sans-serif; 
+            background-color: var(--bg); 
+            margin: 0; padding: 20px;
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh;
+        }
+
+        .card { 
+            background: white; width: 100%; max-width: 700px; 
+            padding: 35px; border-radius: 20px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1); 
+            display: none; animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Marcador de Aciertos/Fallos */
+        .stats-header {
+            display: flex;
+            justify-content: space-between;
+            background: #f1f3f4;
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+
+        .correct-count { color: var(--success); }
+        .incorrect-count { color: var(--danger); }
+
+        .progress-bar { width: 100%; height: 6px; background: #e0e0e0; border-radius: 10px; margin-bottom: 25px; overflow: hidden; }
+        .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: 0.4s; }
+
+        .question-text { font-size: 1.2rem; font-weight: 600; margin-bottom: 20px; text-align: left; line-height: 1.4; }
+        .options-grid { display: grid; gap: 10px; }
+        
+        .btn-option { 
+            padding: 15px; border: 2px solid #dadce0; border-radius: 10px; 
+            background: white; cursor: pointer; text-align: left; font-size: 1rem; transition: 0.2s;
+        }
+        .btn-option:hover:not(:disabled) { border-color: var(--primary); background: #f8f9fa; }
+        
+        .correct { background-color: #e6f4ea !important; border-color: var(--success) !important; color: #137333 !important; }
+        .incorrect { background-color: #fce8e6 !important; border-color: var(--danger) !important; color: #c5221f !important; }
+
+        .feedback { 
+            margin-top: 15px; padding: 12px; border-radius: 8px; 
+            background: #fff9c4; border-left: 4px solid #fbc02d; 
+            display: none; font-size: 0.9rem; text-align: left;
+        }
+
+        .btn-action {
+            background-color: var(--primary); color: white; border: none;
+            padding: 14px; border-radius: 50px; cursor: pointer;
+            font-weight: bold; width: 100%; margin-top: 20px;
+        }
+
+        input[type="password"] {
+            width: 100%; padding: 12px; border-radius: 8px; 
+            border: 2px solid #ddd; margin-bottom: 15px; box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card" id="login-screen" style="display: block; text-align: center; max-width: 400px;">
+    <h2 style="color: var(--primary)">Simulador Escalabilidad</h2>
+    <p>Ingeniería de Tecnologías de la Información</p>
+    <input type="password" id="pass-input" placeholder="Contraseña: admin">
+    <button class="btn-action" onclick="login()">Entrar</button>
+</div>
+
+<div class="card" id="quiz-screen">
+    <div class="stats-header">
+        <div class="correct-count">Aciertos: <span id="correct-stat">0</span></div>
+        <div id="q-counter">1 / 22</div>
+        <div class="incorrect-count">Fallos: <span id="incorrect-stat">0</span></div>
+    </div>
+    
+    <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    
+    <div class="question-text" id="question"></div>
+    <div class="options-grid" id="options"></div>
+    
+    <div class="feedback" id="feedback"></div>
+    
+    <button class="btn-action" id="next-btn" style="display: none;" onclick="nextQuestion()">Siguiente Pregunta</button>
+</div>
+
+<div class="card" id="result-screen" style="text-align: center;">
+    <h2>Simulación Finalizada</h2>
+    <h1 id="res-score" style="font-size: 4rem; margin: 0;">0/0</h1>
+    <p id="res-msg"></p>
+    <button class="btn-action" onclick="location.reload()">Reiniciar</button>
+</div>
+
+<script>
+    const questionsSource = [
+        { q: "¿Cuál protocolo FHRP es estándar y compatible entre distintos equipos de diferentes proveedores?", a: ["HSRP", "VRRP", "IGRP", "GLBP"], correct: 1, info: "VRRP es el estándar de la industria (RFC 3768) [cite: 14-18]." },
+        { q: "¿Cuál describe con mayor precisión la función principal del Protocolo SIP?", a: ["Priorizar tráfico voz/video", "Transporte de datos en tiempo real", "Señalización para iniciar, mantener y finalizar sesiones", "Descubrimiento automático de servidores"], correct: 2, info: "SIP gestiona el establecimiento de sesiones de comunicación [cite: 28-36]." },
+        { q: "¿Qué funcionalidad clave ofrece el protocolo GLBP frente a HSRP y VRRP?", a: ["Estado de enlace", "Seguridad capa 2", "Balanceo de carga activo entre múltiples routers", "Un solo activo"], correct: 2, info: "GLBP permite compartir carga activa usando una IP y varias MAC virtuales [cite: 54-55]." },
+        { q: "¿Cuál es la principal desventaja operativa de un 'backbone en serie'?", a: ["Costo alto", "Punto único de fallo secuencial", "Complejidad de enrutamiento", "Solo para switches"], correct: 1, info: "La falla de un enlace interrumpe todo aguas abajo [cite: 79-80]." },
+        { q: "En EIGRP, ¿cuál es la función del número de sistema autónomo (AS)?", a: ["Especificar el dominio de enrutamiento", "Definir prioridad", "Tipo de encapsulación", "Distancia administrativa"], correct: 0, info: "Define el dominio donde se intercambia información EIGRP[cite: 90]." },
+        { q: "¿Qué hace el comando 'standby 1 preempt'?", a: ["Balanceo de carga", "El router de mayor prioridad toma el rol activo al recuperarse", "Crea la IP virtual", "Métrica de ancho de banda"], correct: 1, info: "Habilita la toma de control proactiva por alta prioridad [cite: 154-155]." },
+        { q: "¿Qué tablas mantiene EIGRP en cada router?", a: ["Vecinos, topología y enrutamiento", "MAC y NAT", "ARP y NAT", "Solo vecinos"], correct: 0, info: "Tablas esenciales para las decisiones de enrutamiento[cite: 129]." },
+        { q: "¿Qué comando convierte una interfaz en pasiva en OSPF?", a: ["ip ospf passive", "passive-interface [interfaz]", "ospf updates disable", "ospf passive-mode"], correct: 1, info: "Evita el envío de mensajes por esa interfaz[cite: 140]." },
+        { q: "¿Cómo se visualizan los vecinos OSPF que han formado adyacencia?", a: ["show ip ospf neighbor", "show interfaces ospf", "show ip protocols", "ping ospf"], correct: 0, info: "Muestra el estado de las adyacencias[cite: 376]." },
+        { q: "¿Cuál es el comando para habilitar el protocolo OSPF?", a: ["ospf 1", "router ospf [id-proceso]", "router enable ospf", "ip ospf start"], correct: 1, info: "Inicia el proceso de enrutamiento OSPF[cite: 196, 417]." },
+        { q: "¿Qué tipo de protocolo de enrutamiento es EIGRP?", a: ["Link-State", "Híbrido", "Estático", "Vector de distancia"], correct: 1, info: "Es un vector de distancia avanzado o híbrido[cite: 239]." },
+        { q: "Capas de la arquitectura de las redes NGN:", a: ["Acceso, transporte, enlace", "Gestión de servicios, Control de red, Transporte y Acceso", "IP y Física", "7 capas OSI"], correct: 1, info: "Definición estructural de redes de siguiente generación [cite: 283-286]." },
+        { q: "¿Cuál es la relación principal entre el protocolo IP y las redes backbone?", a: ["Son independientes", "IP proporciona el esquema de direccionamiento y enrutamiento", "Backbone no usa IP", "Solo LAN"], correct: 1, info: "IP permite viajar a través de las redes backbone[cite: 324]." },
+        { q: "¿Cómo identifica Frame Relay sus circuitos virtuales?", a: ["IP", "DLCIs (Identificadores de enlace)", "MAC", "ID Proceso"], correct: 1, info: "Usa identificadores lógicos llamados DLCIs[cite: 343]." },
+        { q: "¿Cómo logra HSRP la redundancia para dispositivos locales?", a: ["Varios routers comparten IP y MAC virtual", "Cada PC tiene varias IPs", "Mismo IP real", "Crear canal lógico físico"], correct: 0, info: "Varios routers trabajan juntos bajo una IP virtual [cite: 358-360]." },
+        { q: "¿Desventajas de una red troncal distribuida?", a: ["Costo y latencia", "Complejidad y costo", "Poca redundancia", "Escalamiento"], correct: 1, info: "Implementación más difícil y onerosa[cite: 400]." },
+        { q: "Capa de red Jerárquica de Cisco:", a: ["Núcleo, Distribución y Acceso", "Acceso y Transporte", "Física y Red", "Internet y LAN"], correct: 0, info: "Modelo estándar de diseño de redes[cite: 429]." },
+        { q: "¿Condición para adyacencia entre routers OSPF?", a: ["Diferente ID", "Coincidir área, máscara, tipo de red y mensaje hello", "Rutas externas", "Solo área 0"], correct: 1, info: "Factores críticos para formar adyacencias[cite: 446]." },
+        { q: "¿Comando para activar el protocolo HSRP?", a: ["standby version 2", "hsrp active", "stand hsrp", "enable hsrp"], correct: 0, info: "Activa el protocolo en la interfaz[cite: 459]." },
+        { q: "¿Código SIP de aceptación de llamada?", a: ["100 OK", "200 OK", "OK 200", "180 Ringing"], correct: 1, info: "Indica éxito en la sesión SIP[cite: 532]." },
+        { q: "¿Ventaja de OSPF frente a RIP?", a: ["Actualiza cada 30s", "Algoritmo de estado de enlace (converge más rápido)", "Menos CPU", "Máximo 15 saltos"], correct: 1, info: "Eficiencia en redes escalables[cite: 546]." },
+        { q: "¿Por qué el área 0 es fundamental en OSPF?", a: ["Única a Internet", "Backbone que interconecta todas las áreas", "Redes pequeñas", "Asignar IPs"], correct: 1, info: "Eje central de la arquitectura OSPF[cite: 587]." }
+    ];
+
+    let currentIdx = 0;
+    let corrects = 0;
+    let incorrects = 0;
+
+    function login() {
+        if(document.getElementById('pass-input').value.toLowerCase() === 'admin') {
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('quiz-screen').style.display = 'block';
+            startQuiz();
+        } else {
+            alert("Acceso denegado.");
+        }
+    }
+
+    function startQuiz() {
+        questionsSource.sort(() => Math.random() - 0.5);
+        showQuestion();
+    }
+
+    function showQuestion() {
+        const q = questionsSource[currentIdx];
+        document.getElementById('q-counter').innerText = `${currentIdx + 1} / ${questionsSource.length}`;
+        document.getElementById('question').innerText = q.q;
+        document.getElementById('feedback').style.display = 'none';
+        document.getElementById('next-btn').style.display = 'none';
+        
+        const optionsDiv = document.getElementById('options');
+        optionsDiv.innerHTML = '';
+        
+        q.a.forEach((opt, i) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-option';
+            btn.innerText = opt;
+            btn.onclick = () => checkAnswer(i);
+            optionsDiv.appendChild(btn);
+        });
+
+        document.getElementById('progress-fill').style.width = `${(currentIdx / questionsSource.length) * 100}%`;
+    }
+
+    function checkAnswer(idx) {
+        const q = questionsSource[currentIdx];
+        const buttons = document.querySelectorAll('.btn-option');
+        buttons.forEach(b => b.disabled = true);
+        
+        if(idx === q.correct) {
+            buttons[idx].classList.add('correct');
+            corrects++;
+            document.getElementById('correct-stat').innerText = corrects;
+        } else {
+            buttons[idx].classList.add('incorrect');
+            buttons[q.correct].classList.add('correct');
+            incorrects++;
+            document.getElementById('incorrect-stat').innerText = incorrects;
+        }
+
+        const feed = document.getElementById('feedback');
+        feed.innerText = `Explicación: ${q.info}`;
+        feed.style.display = 'block';
+        document.getElementById('next-btn').style.display = 'block';
+    }
+
+    function nextQuestion() {
+        currentIdx++;
+        if(currentIdx < questionsSource.length) {
+            showQuestion();
+        } else {
+            endQuiz();
+        }
+    }
+
+    function endQuiz() {
+        document.getElementById('quiz-screen').style.display = 'none';
+        document.getElementById('result-screen').style.display = 'block';
+        document.getElementById('res-score').innerText = `${corrects}/${questionsSource.length}`;
+        const finalPercent = (corrects / questionsSource.length) * 100;
+        document.getElementById('res-msg').innerText = `Calificación lograda: ${Math.round(finalPercent)}%. ` + 
+            (finalPercent >= 70 ? "¡Nivel satisfactorio!" : "Sigue estudiando los protocolos.");
+    }
+</script>
+
+</body>
+</html>
